@@ -19,6 +19,7 @@ import {
     ShieldCheck,
     ScrollText,
     Radio,
+    TicketPercent,
     X
 } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -222,6 +223,7 @@ const Sidebar = () => {
 
                     <SidebarGroup title="Growth & Marketing" collapsed={isSidebarCollapsed}>
                         <SidebarItem icon={Megaphone} label="Promotions" to="/admin/promotions" collapsed={isSidebarCollapsed} />
+                        <SidebarItem icon={TicketPercent} label="Delivery Promo Codes" to="/admin/delivery-promo-codes" collapsed={isSidebarCollapsed} />
                         <SidebarItem icon={Bell} label="Push Notification" to="/admin/push-notifications" collapsed={isSidebarCollapsed} />
                         <SidebarItem icon={Radio} label="Broadcast" to="/admin/broadcast" collapsed={isSidebarCollapsed} />
                     </SidebarGroup>

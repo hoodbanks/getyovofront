@@ -65,6 +65,10 @@ const AdminLayout = () => {
             title: 'Promotions',
             description: 'Create, enable, and disable promotional features.'
         },
+        '/admin/delivery-promo-codes': {
+            title: 'Delivery Promo Codes',
+            description: 'Manage discounts that apply to delivery fees only.'
+        },
         '/admin/push-notifications': {
             title: 'Push Notification',
             description: 'Send updates and alerts to your community.'

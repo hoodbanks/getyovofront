@@ -36,6 +36,7 @@ const VendorManagement = lazy(() => import('./pages/admin/VendorManagement'));
 const SuperAdminAccounts = lazy(() => import('./pages/admin/SuperAdminAccounts'));
 const AuditEvents = lazy(() => import('./pages/admin/AuditEvents'));
 const Promotions = lazy(() => import('./pages/admin/Promotions'));
+const DeliveryPromoCodes = lazy(() => import('./pages/admin/DeliveryPromoCodes'));
 const ReferralActivities = lazy(() => import('./pages/admin/ReferralActivities'));
 const VendorWallet = lazy(() => import('./pages/admin/wallet/VendorWallet'));
 const VendorWalletDirectory = lazy(() => import('./pages/admin/wallet/VendorWalletDirectory').then((module) => ({ default: module.VendorWalletDirectory })));
@@ -143,6 +144,7 @@ function App() {
           <Route path="wallet/user/reconciliation" element={<UserWalletReconciliation />} />
           <Route path="referral-activities" element={<ReferralActivities />} />
           <Route path="promotions" element={<Promotions />} />
+          <Route path="delivery-promo-codes" element={<DeliveryPromoCodes />} />
           <Route path="settings" element={<Settings />} />
           <Route path="accounts" element={<SuperAdminAccounts />} />
           <Route path="audit" element={<AuditEvents />} />
