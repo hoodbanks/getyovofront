@@ -85,4 +85,18 @@ describe('Delivery promo codes admin page', () => {
         }, 'staging-token'));
         expect(api.post).toHaveBeenCalledTimes(1);
     });
+
+    it('uses designed vendor, date, time, and active-status controls rather than browser-native select/date inputs', async () => {
+        renderPage();
+        await screen.findByText('FREESHIP');
+        await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
+        const dialog = screen.getByRole('dialog', { name: 'Create delivery code' });
+        expect(dialog.querySelector('select')).toBeNull();
+        expect(dialog.querySelector('input[type="datetime-local"]')).toBeNull();
+        expect(within(dialog).getByRole('switch', { name: 'Enabled immediately' })).toBeTruthy();
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Vendor scope' }));
+        expect(within(dialog).getByRole('listbox', { name: 'Vendor scope' })).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Choose starts at date' })).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Choose starts at time' }).disabled).toBe(true);
+    });
 });

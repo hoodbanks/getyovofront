@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgePercent, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Eye, Loader2, Pencil, Plus, Search, TicketPercent, X } from 'lucide-react';
+import { BadgePercent, CalendarClock, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, Eye, Loader2, Pencil, Plus, Search, Store, TicketPercent, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../api/api';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -9,6 +9,7 @@ const PROMO_CODES = '/superadmin/delivery-promo-codes';
 const PAGE_SIZE = 20;
 const EMPTY_VENDORS = [];
 const inputClass = 'mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-3 text-sm text-zinc-800 outline-none transition placeholder:text-zinc-400 focus:border-emerald-700 focus:ring-4 focus:ring-emerald-700/10 disabled:bg-zinc-100 disabled:text-zinc-500';
+const fieldLabelClass = 'mb-1.5 block text-xs font-semibold text-zinc-700';
 
 const formatDate = (value, emptyLabel = 'Not set') => {
     if (!value) return emptyLabel;
@@ -27,6 +28,80 @@ const toLocalDateTime = (value) => {
 const toIsoOrNull = (value) => value ? new Date(value).toISOString() : null;
 const money = (value) => Number.isFinite(value) ? new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value) : '—';
 const personName = (user) => [user?.firstname, user?.lastname].filter(Boolean).join(' ') || 'Customer';
+
+const datePart = (value) => value?.slice(0, 10) || '';
+const timePart = (value) => value?.slice(11, 16) || '09:00';
+const localDateTime = (date, time = '09:00') => date ? `${date}T${time}` : '';
+const displayDate = (value) => value ? new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`)) : 'Choose a date';
+const displayTime = (value) => {
+    if (!value) return 'Choose a time';
+    const [hours, minutes] = value.split(':').map(Number);
+    return new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hours, minutes));
+};
+
+const VendorPicker = ({ value, vendors, selectedVendor, loading, error, page, totalPages, search, onSearch, onPageChange, onChange, disabled }) => {
+    const [open, setOpen] = useState(false);
+    const pickerRef = useRef(null);
+    const selected = vendors.find((vendor) => vendor.id === value) || (selectedVendor?.id === value ? selectedVendor : null);
+    useEffect(() => {
+        const onPointerDown = (event) => { if (!pickerRef.current?.contains(event.target)) setOpen(false); };
+        const onKeyDown = (event) => { if (event.key === 'Escape') setOpen(false); };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => { document.removeEventListener('mousedown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+    }, []);
+    return <div ref={pickerRef} className="relative">
+        <button type="button" aria-label="Vendor scope" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)} className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-3.5 text-left text-sm shadow-sm transition hover:border-zinc-300 focus:outline-none focus:ring-4 focus:ring-emerald-700/10 disabled:bg-zinc-100 ${value ? 'text-zinc-800' : 'text-zinc-500'}`}>
+            <span className="flex min-w-0 items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800"><Store size={15} /></span><span className="min-w-0"><span className="block truncate font-semibold">{selected?.storeName || (value ? 'Selected vendor' : 'All vendors')}</span><span className="mt-0.5 block truncate text-[10px] font-normal text-zinc-500">{selected?.ownerName || (value ? 'Vendor scope' : 'Code can be used at any store')}</span></span></span>
+            <ChevronDown size={16} className={`shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && <div className="absolute left-0 right-0 z-40 mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+            <div className="border-b border-zinc-100 bg-zinc-50/80 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Choose where this code works</p><label className="relative mt-2 block"><span className="sr-only">Search vendors on this page</span><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" /><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Find a store on this page" className="w-full rounded-lg border border-zinc-200 bg-white py-2.5 pl-9 pr-3 text-xs outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10" /></label></div>
+            <div role="listbox" aria-label="Vendor scope" className="max-h-64 overflow-y-auto p-1.5">
+                <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(''); setOpen(false); }} className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition ${!value ? 'bg-emerald-50 text-emerald-900' : 'text-zinc-700 hover:bg-zinc-50'}`}><span><span className="block text-xs font-bold">All vendors</span><span className="mt-0.5 block text-[10px] text-zinc-500">Available at any store</span></span>{!value && <Check size={15} className="text-emerald-700" />}</button>
+                {loading ? <div className="flex items-center gap-2 px-3 py-5 text-xs text-zinc-500"><Loader2 size={14} className="animate-spin" />Loading stores…</div> : error ? <p role="alert" className="px-3 py-4 text-xs text-rose-700">{error}</p> : vendors.length === 0 ? <p className="px-3 py-4 text-xs text-zinc-500">No stores match on this page.</p> : vendors.map((vendor) => <button type="button" role="option" aria-selected={value === vendor.id} key={vendor.id} onClick={() => { onChange(vendor.id, vendor); setOpen(false); }} className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition ${value === vendor.id ? 'bg-emerald-50 text-emerald-900' : 'text-zinc-700 hover:bg-zinc-50'}`}><span className="min-w-0"><span className="block truncate text-xs font-semibold">{vendor.storeName}</span><span className="mt-0.5 block truncate text-[10px] text-zinc-500">{vendor.ownerName || 'Vendor'}</span></span>{value === vendor.id && <Check size={15} className="ml-2 shrink-0 text-emerald-700" />}</button>)}
+            </div>
+            <div className="flex items-center justify-between border-t border-zinc-100 px-3 py-2.5"><span className="text-[10px] text-zinc-500">Page {page} of {totalPages}</span><div className="flex gap-1"><button type="button" aria-label="Previous vendor page" disabled={page <= 1 || loading} onClick={() => onPageChange((current) => Math.max(1, current - 1))} className="rounded-lg border border-zinc-200 p-1.5 text-zinc-600 hover:bg-zinc-50 disabled:opacity-40"><ChevronLeft size={14} /></button><button type="button" aria-label="Next vendor page" disabled={page >= totalPages || loading} onClick={() => onPageChange((current) => current + 1)} className="rounded-lg border border-zinc-200 p-1.5 text-zinc-600 hover:bg-zinc-50 disabled:opacity-40"><ChevronRight size={14} /></button></div></div>
+        </div>}
+    </div>;
+};
+
+const DateTimePicker = ({ label, value, onChange, disabled }) => {
+    const [calendarOpen, setCalendarOpen] = useState(false);
+    const [timeOpen, setTimeOpen] = useState(false);
+    const [monthDate, setMonthDate] = useState(() => value ? new Date(`${datePart(value)}T00:00:00`) : new Date());
+    const pickerRef = useRef(null);
+    const selectedDate = datePart(value);
+    const selectedTime = value ? timePart(value) : '';
+    const year = monthDate.getFullYear();
+    const month = monthDate.getMonth();
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const days = Array.from({ length: Math.ceil((firstDay + daysInMonth) / 7) * 7 }, (_, index) => index - firstDay + 1);
+    const times = Array.from({ length: 96 }, (_, index) => `${String(Math.floor(index / 4)).padStart(2, '0')}:${String((index % 4) * 15).padStart(2, '0')}`);
+    useEffect(() => {
+        const onPointerDown = (event) => { if (!pickerRef.current?.contains(event.target)) { setCalendarOpen(false); setTimeOpen(false); } };
+        const onKeyDown = (event) => { if (event.key === 'Escape') { setCalendarOpen(false); setTimeOpen(false); } };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => { document.removeEventListener('mousedown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+    }, []);
+    return <div ref={pickerRef} className="relative min-w-0">
+        <span className={fieldLabelClass}>{label}</span>
+        <div className={`flex min-h-12 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 shadow-sm transition focus-within:border-emerald-700 focus-within:ring-4 focus-within:ring-emerald-700/10 ${disabled ? 'bg-zinc-100 opacity-60' : ''}`}>
+            <button type="button" aria-label={`Choose ${label.toLowerCase()} date`} aria-expanded={calendarOpen} disabled={disabled} onClick={() => { if (selectedDate) setMonthDate(new Date(`${selectedDate}T00:00:00`)); setCalendarOpen((current) => !current); setTimeOpen(false); }} className="flex min-w-0 flex-1 items-center gap-2 py-3 text-left text-xs"><CalendarDays size={16} className="shrink-0 text-zinc-400" /><span className={selectedDate ? 'truncate font-medium text-zinc-800' : 'truncate text-zinc-400'}>{selectedDate ? displayDate(selectedDate) : 'Choose a date'}</span></button>
+            <span className="h-6 w-px bg-zinc-200" />
+            <button type="button" aria-label={`Choose ${label.toLowerCase()} time`} aria-expanded={timeOpen} disabled={disabled || !selectedDate} onClick={() => { setTimeOpen((current) => !current); setCalendarOpen(false); }} className="flex shrink-0 items-center gap-1.5 py-3 text-xs font-semibold text-zinc-700 disabled:text-zinc-300"><Clock3 size={15} className="text-zinc-400" />{selectedTime ? displayTime(selectedTime) : 'Time'}<ChevronDown size={13} className="text-zinc-400" /></button>
+            {value && <button type="button" aria-label={`Clear ${label.toLowerCase()}`} disabled={disabled} onClick={() => onChange('')} className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-40"><X size={14} /></button>}
+        </div>
+        {calendarOpen && <div className="absolute left-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-3rem))] rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between"><button type="button" aria-label="Previous month" onClick={() => setMonthDate(new Date(year, month - 1, 1))} className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100"><ChevronLeft size={17} /></button><p className="text-xs font-bold text-zinc-800">{monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</p><button type="button" aria-label="Next month" onClick={() => setMonthDate(new Date(year, month + 1, 1))} className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100"><ChevronRight size={17} /></button></div>
+            <div className="grid grid-cols-7 text-center">{['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => <span key={day} className="py-2 text-[10px] font-bold text-zinc-400">{day}</span>)}{days.map((day, index) => day > 0 && day <= daysInMonth ? <button type="button" key={index} onClick={() => { const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`; onChange(localDateTime(date, selectedTime || '09:00')); setCalendarOpen(false); }} className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-xs transition ${selectedDate === `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}` ? 'bg-emerald-800 font-bold text-white' : 'text-zinc-700 hover:bg-emerald-50 hover:text-emerald-800'}`}>{day}</button> : <span key={index} className="h-9" />)}</div>
+            <p className="mt-3 border-t border-zinc-100 pt-3 text-[10px] text-zinc-500">Times use your device’s local timezone.</p>
+        </div>}
+        {timeOpen && <div className="absolute right-0 top-full z-50 mt-2 max-h-64 w-44 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl" role="listbox" aria-label={`${label} time`}>{times.map((time) => <button type="button" role="option" aria-selected={time === selectedTime} key={time} onClick={() => { onChange(localDateTime(selectedDate, time)); setTimeOpen(false); }} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${time === selectedTime ? 'bg-emerald-50 font-bold text-emerald-900' : 'text-zinc-700 hover:bg-zinc-50'}`}>{displayTime(time)}{time === selectedTime && <Check size={13} />}</button>)}</div>}
+    </div>;
+};
 
 const ActiveBadge = ({ active }) => <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${active ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-zinc-200 bg-zinc-100 text-zinc-600'}`}><span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-zinc-400'}`} />{active ? 'Enabled' : 'Disabled'}</span>;
 
@@ -66,6 +141,7 @@ const DeliveryPromoCodes = () => {
     const [selectedId, setSelectedId] = useState(null);
     const [editor, setEditor] = useState(null);
     const [form, setForm] = useState(emptyForm);
+    const [chosenVendor, setChosenVendor] = useState(null);
     const [formError, setFormError] = useState('');
     const [vendorPage, setVendorPage] = useState(1);
     const [vendorSearch, setVendorSearch] = useState('');
@@ -151,6 +227,7 @@ const DeliveryPromoCodes = () => {
 
     const startCreate = () => {
         setForm(emptyForm);
+        setChosenVendor(null);
         setFormError('');
         setVendorPage(1);
         setVendorSearch('');
@@ -160,6 +237,7 @@ const DeliveryPromoCodes = () => {
     const startEdit = (promo) => {
         if (promo.redeemedCount > 0) return;
         setForm({ code: promo.code, vendorId: promo.vendorId || '', discountPercent: String(promo.discountPercent), isActive: promo.isActive, startsAt: toLocalDateTime(promo.startsAt), endsAt: toLocalDateTime(promo.endsAt) });
+        setChosenVendor(promo.vendorId ? { id: promo.vendorId, storeName: promo.vendorName || 'Selected vendor', ownerName: '' } : null);
         setFormError('');
         setVendorPage(1);
         setVendorSearch('');
@@ -247,14 +325,9 @@ const DeliveryPromoCodes = () => {
                     <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4"><p className="text-xs font-bold text-emerald-900">Delivery fee only</p><p className="mt-1 text-xs leading-5 text-emerald-800">The percentage discount is applied to delivery—not food or add-ons. A 100% discount makes delivery free.</p></div>
                     {editor.mode === 'edit' && selectedPromo?.redeemedCount > 0 && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">This code has successful uses. Its fields are locked because the backend only permits edits before the code has been used.</div>}
                     <label className="block text-xs font-semibold text-zinc-700">Promo code<input required minLength={3} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_-]*" value={form.code} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} placeholder="e.g. FREEDELIVERY" className={inputClass} /><span className="mt-1 block text-[10px] font-normal text-zinc-500">3–32 characters. Start with a letter or number; use only letters, numbers, _ or -.</span></label>
-                    <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-semibold text-zinc-700">Discount percentage<input type="number" required min="1" max="100" step="1" value={form.discountPercent} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(event) => setForm((current) => ({ ...current, discountPercent: event.target.value }))} className={inputClass} /></label>{editor.mode === 'create' && <label className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 px-3 py-3 text-xs font-semibold text-zinc-700">Enabled immediately<input type="checkbox" checked={form.isActive} onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.checked }))} className="h-4 w-4 accent-emerald-700" /></label>}</div>
-                    <div><label className="block text-xs font-semibold text-zinc-700">Vendor scope<select value={form.vendorId} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(event) => setForm((current) => ({ ...current, vendorId: event.target.value }))} className={inputClass}><option value="">All vendors</option>{selectedPromo?.vendorId && !vendors.some((vendor) => vendor.id === selectedPromo.vendorId) && <option value={selectedPromo.vendorId}>{selectedPromo.vendorName || 'Current vendor'}</option>}{filteredVendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.storeName} — {vendor.ownerName}</option>)}</select><span className="mt-1 block text-[10px] font-normal text-zinc-500">All vendors is sent as <code>null</code>. The selector shows a paginated vendor directory.</span></label>
-                        {editor.mode === 'create' || selectedPromo?.redeemedCount === 0 ? <div className="mt-2 flex items-center justify-between gap-2"><label className="relative min-w-0 flex-1"><span className="sr-only">Search vendors on this page</span><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" /><input value={vendorSearch} onChange={(event) => setVendorSearch(event.target.value)} placeholder="Filter this vendor page" className="w-full rounded-lg border border-zinc-200 py-2 pl-9 pr-3 text-xs outline-none focus:border-emerald-700" /></label><div className="flex items-center gap-1"><button type="button" aria-label="Previous vendor page" disabled={vendorPage <= 1 || vendorQuery.isFetching} onClick={() => setVendorPage((value) => Math.max(1, value - 1))} className="rounded-lg border p-2 disabled:opacity-40"><ChevronLeft size={13} /></button><span className="whitespace-nowrap text-[10px] text-zinc-500">{vendorPage}/{vendorTotalPages}</span><button type="button" aria-label="Next vendor page" disabled={vendorPage >= vendorTotalPages || vendorQuery.isFetching} onClick={() => setVendorPage((value) => value + 1)} className="rounded-lg border p-2 disabled:opacity-40"><ChevronRight size={13} /></button></div></div> : null}
-                        {vendorQuery.isError && <p role="alert" className="mt-2 text-xs text-rose-600">Vendor choices could not be loaded: {vendorQuery.error.message}</p>}
-                        {vendorQuery.isLoading && <p className="mt-2 text-xs text-zinc-500">Loading vendors…</p>}
-                        {!vendorQuery.isLoading && !vendorQuery.isError && vendors.length === 0 && <p className="mt-2 text-xs text-zinc-500">No vendors found. “All vendors” remains available.</p>}
-                    </div>
-                    <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-semibold text-zinc-700">Starts at<input type="datetime-local" value={form.startsAt} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(event) => setForm((current) => ({ ...current, startsAt: event.target.value }))} className={inputClass} /></label><label className="block text-xs font-semibold text-zinc-700">Ends at<input type="datetime-local" value={form.endsAt} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(event) => setForm((current) => ({ ...current, endsAt: event.target.value }))} className={inputClass} /></label></div>
+                    <div className="grid gap-4 sm:grid-cols-2"><label className="block text-xs font-semibold text-zinc-700">Discount percentage<input type="number" required min="1" max="100" step="1" value={form.discountPercent} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(event) => setForm((current) => ({ ...current, discountPercent: event.target.value }))} className={`${inputClass} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`} /></label>{editor.mode === 'create' && <button type="button" role="switch" aria-checked={form.isActive} aria-label="Enabled immediately" onClick={() => setForm((current) => ({ ...current, isActive: !current.isActive }))} className="flex min-h-12 items-center justify-between gap-3 self-end rounded-xl border border-zinc-200 bg-white px-3.5 text-left text-xs font-semibold text-zinc-700 transition hover:border-zinc-300 focus:outline-none focus:ring-4 focus:ring-emerald-700/10"><span><span className="block">{form.isActive ? 'Enabled immediately' : 'Create as disabled'}</span><span className="mt-0.5 block text-[10px] font-normal text-zinc-500">{form.isActive ? 'Ready for eligible checkouts' : 'Can be enabled later'}</span></span><span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${form.isActive ? 'bg-emerald-700' : 'bg-zinc-300'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${form.isActive ? 'translate-x-[22px]' : 'translate-x-0.5'}`} /></span></button>}</div>
+                    <div><label className={fieldLabelClass}>Vendor scope</label><VendorPicker value={form.vendorId} vendors={filteredVendors} selectedVendor={chosenVendor} loading={vendorQuery.isLoading || vendorQuery.isFetching} error={vendorQuery.isError ? vendorQuery.error.message : ''} page={vendorPage} totalPages={vendorTotalPages} search={vendorSearch} onSearch={setVendorSearch} onPageChange={setVendorPage} onChange={(vendorId, vendor) => { setChosenVendor(vendor || null); setForm((current) => ({ ...current, vendorId })); }} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} /><p className="mt-1.5 text-[11px] text-zinc-500">Choose one store or leave it on all vendors.</p></div>
+                    <div className="grid gap-4 sm:grid-cols-2"><DateTimePicker label="Starts at" value={form.startsAt} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(startsAt) => setForm((current) => ({ ...current, startsAt }))} /><DateTimePicker label="Ends at" value={form.endsAt} disabled={editor.mode === 'edit' && (selectedPromo?.redeemedCount > 0 || !selectedPromo)} onChange={(endsAt) => setForm((current) => ({ ...current, endsAt }))} /></div>
                     {formError && <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 p-3 text-xs leading-5 text-rose-700">{formError}</p>}
                     {(createMutation.isError || editMutation.isError) && <p role="alert" className="text-xs text-rose-700">{(createMutation.error || editMutation.error)?.message}</p>}
                 </form>
